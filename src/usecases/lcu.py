@@ -26,6 +26,7 @@ from src.lcu.client import (
     get_current_account,
     set_current_summoner_icon,
 )
+from src.firewall import is_offline_rule_enabled, set_offline_rule
 
 
 def account_summary(account: Account) -> dict:
@@ -72,9 +73,16 @@ def start_auto_accept() -> dict:
 
 def stop_auto_accept() -> dict:
     stopped = auto_accept_service.stop()
+    current = auto_accept_service.status()
     return {
-        "status": "stopped" if stopped else "already_stopped",
-        **auto_accept_service.status(),
+        "status": (
+            "stopped"
+            if stopped
+            else "stop_pending"
+            if current.get("running")
+            else "already_stopped"
+        ),
+        **current,
     }
 
 
@@ -112,6 +120,18 @@ def set_summoner_icon(icon_id: int) -> dict:
         )
     
     return {"status": "ok", "lcu_status": result.get("status")}
+
+
+def set_appear_offline(enabled: bool) -> dict:
+    set_offline_rule(enabled)
+    return {
+        "status": "ok",
+        "offline": enabled,
+    }
+
+
+def get_appear_offline_status() -> dict:
+    return {"offline": is_offline_rule_enabled()}
 
 
 def dodge_lobby() -> dict:

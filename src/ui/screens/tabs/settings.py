@@ -69,4 +69,5 @@ def compose_settings_tab(theme_name: str) -> ComposeResult:
                         allow_blank=False,
                         id="setting-theme",
                         classes="setting-select",
+                        compact=True
                     )

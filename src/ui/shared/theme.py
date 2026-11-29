@@ -296,19 +296,6 @@ Hexvault {
     height: 1fr;
 }
 
-#posting-tab {
-    padding: 1 2;
-}
-
-#posting-actions {
-    height: auto;
-}
-
-.posting-action {
-    width: 1fr;
-    margin-right: 1;
-}
-
 #lcu-actions {
     width: 1fr;
     height: auto;
@@ -356,6 +343,7 @@ Hexvault {
 
 .setting-select {
     width: 20;
+    margin-top: 1;
     margin-left: 1;
 }
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 import psutil
 import base64
 import json
+import logging
 import ssl
 import urllib.error
 import urllib.request
@@ -29,6 +30,7 @@ RIOT_CLIENT_PROCESSES = {
     "riotclientservices.exe",
 }
 LEAGUE_CLIENT_PROCESS = "leagueclientux.exe"
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -149,7 +151,11 @@ def _request(config: LCUConfig, path: str | Endpoint) -> Any:
     auth = base64.b64encode(f"riot:{config.password}".encode("utf-8")).decode("ascii")
     req = urllib.request.Request(
         url=f"{config.base_url}{path}",
-        headers={"Authorization": f"Basic {auth}"},
+        headers={
+            "Accept": "application/json",
+            "Authorization": f"Basic {auth}",
+            "User-Agent": "LeagueOfLegendsClient",
+        },
     )
     context = ssl._create_unverified_context()
 
@@ -158,7 +164,7 @@ def _request(config: LCUConfig, path: str | Endpoint) -> Any:
             data = response.read()
         return json.loads(data.decode("utf-8"))
     except Exception as exc:
-        print("LCU request failed:", path, exc)
+        logger.warning("LCU request failed for %s: %s", path, exc)
         return None
 
 
@@ -172,7 +178,11 @@ def _request_json(
         path = path.value
 
     auth = base64.b64encode(f"riot:{config.password}".encode("utf-8")).decode("ascii")
-    headers = {"Authorization": f"Basic {auth}"}
+    headers = {
+        "Accept": "application/json",
+        "Authorization": f"Basic {auth}",
+        "User-Agent": "LeagueOfLegendsClient",
+    }
     body = None
     if payload is not None:
         headers["Content-Type"] = "application/json"
@@ -313,6 +323,15 @@ def get_matchmaking_search_state() -> str | None:
     return value if isinstance(value, str) else None
 
 
+def get_gameflow_phase() -> str | None:
+    config = _read_lcu_process()
+    if not config:
+        return None
+
+    payload = _request(config, Endpoint.GAMEFLOW_PHASE)
+    return payload if isinstance(payload, str) else None
+
+
 def is_match_found() -> bool:
     return get_matchmaking_search_state() == "Found"
 
@@ -412,8 +431,8 @@ def get_current_account() -> dict | None:
                 "days_until_decay": warnings.get("daysUntilDecay"),
             })
 
-    collection = _build_collection(config)
-    loot = _build_loot(config)
+    collection, collection_warnings = _build_collection(config)
+    loot, loot_warnings = _build_loot(config)
 
     return {
         "summoner": summoner,
@@ -421,6 +440,7 @@ def get_current_account() -> dict | None:
         "rank": {"ranked_queues": queues} if queues else None,
         "collection": collection,
         "loot": loot,
+        "warnings": collection_warnings + loot_warnings,
     }
 
 def get_current_summoner() -> dict | None:
@@ -442,7 +462,8 @@ def get_current_summoner() -> dict | None:
 
     return summoner
 
-def _build_collection(config: LCUConfig) -> dict:
+def _build_collection(config: LCUConfig) -> tuple[dict, list[str]]:
+    warnings = []
     champions = []
     champions_owned = _request(config, Endpoint.OWNED_CHAMPIONS) or []
     champions_map = get_champions_map()
@@ -461,17 +482,18 @@ def _build_collection(config: LCUConfig) -> dict:
         })
 
     skins = []
-    owned_skins = _request(config, Endpoint.OWNED_SKINS) or []
+    owned_skins = _request(config, Endpoint.OWNED_SKINS)
+    if owned_skins is None:
+        warnings.append("Owned skins could not be read from the League Client")
+        owned_skins = []
     skins_map = get_skins_map()
+    matched_skins = 0
     for skin in owned_skins:
         item_id = skin.get("itemId")
-        meta = skins_map.get(str(item_id))
-        if not meta:
-            continue
-
-        name = meta.get("name")
-        if not name:
-            continue
+        meta = _skin_metadata(skins_map, item_id)
+        if meta:
+            matched_skins += 1
+        name = meta.get("name") or skin.get("name") or f"Unknown skin ({item_id})"
 
         skins.append({
             "skin_id": item_id,
@@ -480,13 +502,23 @@ def _build_collection(config: LCUConfig) -> dict:
             "purchased": _format_lcu_timestamp(skin.get("purchaseDate")),
         })
 
-    return {"champions": champions, "skins": skins}
+    if owned_skins:
+        logger.info(
+            "Skin metadata lookup: %d/%d owned skins matched (%d metadata records)",
+            matched_skins,
+            len(owned_skins),
+            len(skins_map),
+        )
+
+    return {"champions": champions, "skins": skins}, warnings
 
 
-def _build_loot(config: LCUConfig) -> dict | None:
-    wallet = _request(config, Endpoint.CURRENT_WALLET) or {}
-    if not wallet:
-        return None
+def _build_loot(config: LCUConfig) -> tuple[dict | None, list[str]]:
+    warnings = []
+    wallet = _request(config, Endpoint.CURRENT_WALLET)
+    if wallet is None:
+        warnings.append("Wallet data could not be read from the League Client")
+        wallet = {}
 
     loot = {
         "blue_essence": wallet.get("lol_blue_essence", 0),
@@ -500,9 +532,13 @@ def _build_loot(config: LCUConfig) -> dict | None:
         "skin_shards": [],
     }
 
-    owned_loot = _request(config, Endpoint.OWNED_LOOT) or []
+    owned_loot = _request(config, Endpoint.OWNED_LOOT)
+    if owned_loot is None:
+        warnings.append("Owned loot could not be read from the League Client")
+        owned_loot = []
     champions_map = get_champions_map()
     skins_map = get_skins_map()
+    matched_skin_shards = 0
     for shard in owned_loot:
         loot_id = shard.get("lootId")
         material_field = {
@@ -529,11 +565,16 @@ def _build_loot(config: LCUConfig) -> dict | None:
                 champion_id = item_id
             meta = champions_map.get(champion_id) or {}
         else:
-            meta = skins_map.get(str(item_id)) or {}
+            meta = _skin_metadata(skins_map, item_id)
 
-        name = meta.get("name")
-        if not name:
+        if shard_type in ("SKIN_RENTAL", "SKIN") and meta:
+            matched_skin_shards += 1
+
+        name = meta.get("name") or shard.get("name")
+        if not name and item_id is None:
             continue
+        if not name:
+            name = f"Unknown skin ({item_id})"
 
         payload = {
             "type": shard_type,
@@ -549,4 +590,30 @@ def _build_loot(config: LCUConfig) -> dict | None:
         else:
             loot["skin_shards"].append(payload)
 
-    return loot
+    if matched_skin_shards:
+        logger.info("Skin shard metadata lookup: %d shards matched", matched_skin_shards)
+    return loot, warnings
+
+
+def _skin_metadata(skins_map: dict, item_id: Any) -> dict:
+    if item_id is None:
+        return {}
+    meta = skins_map.get(str(item_id))
+    if meta:
+        return meta
+    try:
+        value = int(item_id)
+    except (TypeError, ValueError):
+        return {}
+    meta = skins_map.get(str(value))
+    if meta:
+        return meta
+    # Some LCU endpoints expose the compact skin number while CDragon uses
+    # championId * 1000 + skinNum. Match on the unique trailing skin number.
+    matches = [
+        record for key, record in skins_map.items()
+        if str(key).isdigit() and int(str(key)) % 1000 == value % 1000
+    ]
+    if len(matches) == 1:
+        return matches[0]
+    return {}

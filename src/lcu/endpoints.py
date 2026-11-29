@@ -14,6 +14,7 @@ class Endpoint(str, Enum):
     OWNED_CHAMPIONS = "/lol-champions/v1/owned-champions-minimal"
     OWNED_SKINS = "/lol-inventory/v2/inventory/CHAMPION_SKIN"
     OWNED_LOOT = "/lol-loot/v1/player-loot"
+    GAMEFLOW_PHASE = "/lol-gameflow/v1/gameflow-phase"
     MATCHMAKING_SEARCH_STATE = "/lol-lobby/v2/lobby/matchmaking/search-state"
     READY_CHECK_ACCEPT = "/lol-matchmaking/v1/ready-check/accept"
     DODGE_CHAMP_SELECT = (

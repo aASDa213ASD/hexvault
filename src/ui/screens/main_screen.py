@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta, timezone
+import logging
 from pathlib import Path
 
 from rich.text import Text
@@ -36,11 +37,10 @@ from src.ui.shared.privacy import (
     fake_region_for_summoner,
     fake_username_for_summoner,
 )
-from src.ui.shared.image_cache import prewarm_images
 from src.ui.screens.account_credentials import AccountCredentialsScreen
 from src.ui.screens.account_detail import AccountDetailScreen
 from src.ui.screens.tabs.accounts import compose_accounts_tab
-from src.ui.screens.tabs.client import compose_client_tab
+from src.ui.screens.tabs.client import CLIENT_CSS, compose_client_tab
 from src.ui.screens.tabs.health import compose_health_tab
 from src.ui.screens.tabs.settings import compose_settings_tab
 from src.ui.screens.tabs.search import compose_search_tab
@@ -56,13 +56,21 @@ from src.usecases.accounts import list_accounts
 from src.usecases.search import search_accounts
 from src.usecases.health import health
 from src.usecases.lcu import (
+    clear_challenges,
     current_account_exists,
+    get_appear_offline_status,
+    get_auto_accept_status,
     get_current_account_from_lcu,
     save_current_account,
+    set_appear_offline,
+    set_summoner_icon,
+    start_auto_accept,
+    stop_auto_accept,
 )
 
 
 RANKS_DIR = Path(__file__).resolve().parents[3] / "resources" / "ranks"
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -115,13 +123,15 @@ class SyncProgressScreen(ModalScreen[None]):
 
 class Hexvault(App):
     BINDINGS = [("q", "quit", "Quit")]
-    CSS = HEXVAULT_CSS
+    CSS = HEXVAULT_CSS + CLIENT_CSS
 
     def __init__(self) -> None:
         self._theme_name = load_theme_name()
-        self._posting_workspace = prepare_lcu_posting_workspace(self._theme_name)
+        self._posting_workspace = None
         self._active_sync_worker: Worker[SyncResult] | None = None
         self._active_health_worker: Worker[dict] | None = None
+        self._updating_autoaccept = False
+        self._updating_offline_mode = False
         self._decay_deadlines: dict[str, datetime] = {}
         self._sync_progress_screen: SyncProgressScreen | None = None
         super().__init__()
@@ -181,15 +191,6 @@ class Hexvault(App):
             self.query_one("#skins-count", Static).update("-")
             table.add_row("-", "No accounts found", "-", "-", "-", "-", "-", "-")
             return
-
-        icon_urls: list[str] = []
-        for account in self._accounts:
-            summoner = account.get("summoner") or {}
-            icon_url = summoner.get("icon_url")
-            if isinstance(icon_url, str):
-                icon_urls.append(icon_url)
-
-        prewarm_images(icon_urls, resize=ICON_SIZE)
 
         for account in self._accounts:
             summoner = account.get("summoner") or {}
@@ -399,6 +400,66 @@ class Hexvault(App):
             self._populate_accounts_table()
 
     def on_checkbox_changed(self, event: Checkbox.Changed) -> None:
+        if event.checkbox.id == "client-autoaccept":
+            if self._updating_autoaccept:
+                self._updating_autoaccept = False
+                return
+
+            result = start_auto_accept() if event.value else stop_auto_accept()
+            running = bool(result.get("running"))
+            if event.value != running:
+                self._updating_autoaccept = True
+                event.checkbox.value = running
+            self.query_one("#client-autoaccept-mode", Static).update(
+                "Automatic" if running else "Manual"
+            )
+            if result.get("status") == "stop_pending":
+                self.notify(
+                    "The worker is still finishing its current request",
+                    title="Autoaccept is still stopping",
+                    severity="warning",
+                    timeout=5,
+                )
+                return
+            self.notify(
+                "Ready check will be automatically accepted"
+                if running
+                else "Ready check is no longer automatically accepted",
+                title="Autoaccept connected" if running else "Autoaccept disconnected",
+                timeout=3,
+            )
+            return
+
+        if event.checkbox.id == "client-appear-offline":
+            if self._updating_offline_mode:
+                self._updating_offline_mode = False
+                return
+
+            try:
+                result = set_appear_offline(event.value)
+            except (RuntimeError, ValueError) as exc:
+                self._updating_offline_mode = True
+                event.checkbox.value = not event.value
+                self.notify(
+                    str(exc),
+                    title="Unable to update presence",
+                    severity="error",
+                    timeout=5,
+                )
+            else:
+                offline = bool(result["offline"])
+                self.query_one("#client-presence-state", Static).update(
+                    "Offline" if offline else "Online"
+                )
+                self.notify(
+                    "You now appear offline"
+                    if offline
+                    else "You now appear online",
+                    title="Offline mode updated",
+                    timeout=3,
+                )
+            return
+
         if event.checkbox.id not in {
             "setting-hide-names",
             "setting-hide-regions",
@@ -437,9 +498,37 @@ class Hexvault(App):
     ) -> None:
         if event.pane.id == "health":
             self._start_health_check()
+        elif event.pane.id == "lcu":
+            self._refresh_offline_mode()
+
+    def _refresh_offline_mode(self) -> None:
+        try:
+            offline = bool(get_appear_offline_status()["offline"])
+        except RuntimeError as exc:
+            self.notify(
+                str(exc),
+                title="Unable to read offline mode",
+                severity="error",
+                timeout=5,
+            )
+            return
+
+        checkbox = self.query_one("#client-appear-offline", Checkbox)
+        if checkbox.value != offline:
+            self._updating_offline_mode = True
+            checkbox.value = offline
+        self.query_one("#client-presence-state", Static).update(
+            "Offline" if offline else "Online"
+        )
 
     def _populate_lcu_status(self) -> None:
-        # status = get_auto_accept_status()
+        autoaccept_status = get_auto_accept_status()
+        autoaccept_running = bool(autoaccept_status.get("running"))
+        self.query_one("#client-autoaccept", Checkbox).value = autoaccept_running
+        self.query_one("#client-autoaccept-mode", Static).update(
+            "Connected" if autoaccept_running else "Disconnected"
+        )
+
         summoner = get_current_summoner()
         if not summoner:
             self.query_one("#client-icon", RemoteImage).load_from_url(None)
@@ -475,7 +564,55 @@ class Hexvault(App):
 
         if event.button.id == "open-posting-here":
             with self.suspend():
+                if self._posting_workspace is None:
+                    self._posting_workspace = prepare_lcu_posting_workspace(self._theme_name)
                 run_lcu_posting_foreground(self._theme_name)
+            return
+
+        if event.button.id == "client-remove-challenge-tokens":
+            try:
+                clear_challenges()
+            except (RuntimeError, ValueError) as exc:
+                self.notify(
+                    str(exc),
+                    title="Unable to remove challenge tokens",
+                    severity="error",
+                    timeout=5,
+                )
+            else:
+                self.notify(
+                    "Challenge tokens removed",
+                    title="Profile updated",
+                    timeout=3,
+                )
+            return
+
+        if event.button.id == "client-icon-apply":
+            icon_id_input = self.query_one("#client-icon-id", Input)
+            try:
+                icon_id = int(icon_id_input.value)
+                set_summoner_icon(icon_id)
+            except ValueError:
+                self.notify(
+                    "Enter a non-negative profile icon ID",
+                    title="Invalid icon ID",
+                    severity="error",
+                    timeout=5,
+                )
+                icon_id_input.focus()
+            except RuntimeError as exc:
+                self.notify(
+                    str(exc),
+                    title="Unable to set profile icon",
+                    severity="error",
+                    timeout=5,
+                )
+            else:
+                self.notify(
+                    f"Profile icon set to {icon_id}",
+                    title="Profile updated",
+                    timeout=3,
+                )
             return
 
         if event.button.id != "lcu-sync":
@@ -562,17 +699,20 @@ class Hexvault(App):
     def _sync_current_account(self) -> SyncResult:
         try:
             current = get_current_account_from_lcu()
+            warnings = current.get("warnings", [])
             exists = current_account_exists().get("exists", False)
             if not exists:
-                return SyncResult(kind="credentials_required", current=current)
+                return SyncResult(kind="credentials_required", current=current, error="; ".join(warnings) or None)
 
             save_current_account(overwrite=True)
             return SyncResult(
                 kind="synced",
                 current=current,
                 summoner=get_current_summoner(),
+                error="; ".join(warnings) or None,
             )
         except Exception as exc:
+            logger.exception("Failed to sync current League account")
             return SyncResult(
                 kind="error",
                 error=f"fatal: {exc}",
@@ -594,6 +734,7 @@ class Hexvault(App):
                 summoner=get_current_summoner(),
             )
         except Exception as exc:
+            logger.exception("Failed to save newly synced League account")
             return SyncResult(
                 kind="error",
                 current=current,
@@ -622,7 +763,12 @@ class Hexvault(App):
 
         result = event.worker.result
         if result is None:
-            self._set_lcu_sync_status("fatal: Sync worker did not return a result")
+            error = event.worker.error
+            if error:
+                logger.error("Sync worker failed", exc_info=(type(error), error, error.__traceback__))
+                self._set_lcu_sync_status(f"fatal: {error}")
+            else:
+                self._set_lcu_sync_status("fatal: Sync worker did not return a result")
             return
 
         self._handle_sync_result(result)
@@ -651,7 +797,10 @@ class Hexvault(App):
             self._populate_accounts_table()
             self._start_health_check()
             self._update_lcu_identity(result.summoner)
-            self._set_lcu_sync_status(f"{action} - {name}")
+            status = f"{action} - {name}"
+            if result.error:
+                status += f" (warning: {result.error})"
+            self._set_lcu_sync_status(status)
             return
 
         self._update_lcu_identity(result.summoner)

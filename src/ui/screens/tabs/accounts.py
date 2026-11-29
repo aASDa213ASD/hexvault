@@ -19,7 +19,7 @@ def compose_accounts_tab() -> ComposeResult:
             with Vertical(id="accounts-sidebar"):
                 with VerticalScroll(id="selected-account-panel", classes="section") as panel:
                     panel.border_title = "Selected account"
-                    panel.border_subtitle = "Live preview"
+                    panel.border_subtitle = "Preview"
                     with Horizontal(id="details-hero"):
                         with Vertical(id="summoner-panel") as panel:
                             panel.border_title = "-"
