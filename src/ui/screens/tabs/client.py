@@ -428,7 +428,7 @@ def compose_client_tab() -> ComposeResult:
                     with Horizontal(classes="client-card-header"):
                         with Vertical(classes="client-card-heading"):
                             yield Static(
-                                "CURRENT LOBBY",
+                                "CURRENT LOBBY · WORK IN PROGRESS",
                                 classes="client-card-kicker",
                             )
                             yield Static(
@@ -501,10 +501,11 @@ def compose_client_tab() -> ComposeResult:
                                 )
 
                             yield Checkbox(
-                                "Enabled",
+                                "Work in progress",
                                 id="client-appear-offline",
                                 classes="client-card-toggle",
                                 compact=True,
+                                disabled=True,
                             )
 
                         yield Static(
