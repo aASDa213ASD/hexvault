@@ -128,7 +128,7 @@ def set_appear_offline(enabled: bool) -> dict:
 
 
 def get_appear_offline_status() -> dict:
-    return False
+    return {"status": "ok", "offline": False}
 
 
 def dodge_lobby() -> dict:
