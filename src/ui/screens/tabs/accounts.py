@@ -77,7 +77,7 @@ def compose_accounts_tab() -> ComposeResult:
                         with Vertical(id="client-icon-panel"):
                             yield RemoteImage(
                                 resize=ICON_SIZE,
-                                empty_text="No icon",
+                                empty_text="Null",
                                 id="client-icon",
                             )
                         with Vertical(id="client-text-panel"):
@@ -85,11 +85,6 @@ def compose_accounts_tab() -> ComposeResult:
                                 "Not connected",
                                 id="lcu-status",
                                 classes="client-status",
-                            )
-                            yield Static(
-                                "",
-                                id="lcu-sync-status",
-                                classes="client-sync-status",
                             )
 
                     with Horizontal(id="lcu-actions"):

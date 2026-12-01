@@ -159,6 +159,7 @@ Hexvault {
 #selected-account-panel {
     width: 1fr;
     height: 1fr;
+    padding: 1 1;
 }
 
 #details-hero {
@@ -172,7 +173,6 @@ Hexvault {
     border: round $surface-lighten-2;
     border-title-align: right;
     border-title-color: $text-muted;
-    padding: 0 1;
     align-horizontal: center;
 }
 
@@ -241,54 +241,44 @@ Hexvault {
 
 #connected-client {
     width: 1fr;
-    height: 18;
-    padding: 1 2;
+    height: 10;
+    padding: 0 1;
 }
 
 #client-hero {
     width: 1fr;
-    height: 10;
-    margin-bottom: 1;
+    height: 5;
 }
 
 #client-icon-panel {
-    width: 20;
-    height: 10;
+    width: 10;
+    height: 5;
+    padding: 1 1;
     border: round $surface-lighten-2;
     border-title-align: right;
     border-title-color: $text-muted;
-    padding: 0 1;
     align-horizontal: center;
+    content-align: center middle;
 }
 
 #client-icon {
-    width: 16;
+    width: 100%;
     height: auto;
+    content-align: center middle;
 }
 
 #client-text-panel {
     width: 1fr;
-    height: 10;
-    border: round $surface-lighten-2;
-    border-title-align: center;
-    border-title-color: $text-muted;
-    padding: 0 1;
+    height: 5;
+    padding: 2 2;
+    content-align: left middle;
 }
 
 .client-status {
     width: 1fr;
-    height: 2;
+    height: auto;
     color: $primary;
     text-style: bold;
-    text-wrap: wrap;
-}
-
-.client-sync-status {
-    width: 1fr;
-    height: 2;
-    margin-top: 1;
-    color: $text-muted;
-    text-style: dim;
     text-wrap: wrap;
 }
 

@@ -161,6 +161,8 @@ class Hexvault(App):
         init_db()
         self._accounts: list[dict] = []
         self._search_results: list[dict] = []
+        self._accounts_sort_column: str | None = None
+        self._accounts_sort_reverse = False
         self._populate_accounts_table()
         self._populate_search_results([])
         self._populate_lcu_status()
@@ -170,17 +172,22 @@ class Hexvault(App):
         table = self.query_one("#accounts-table", DataTable)
         table.clear(columns=True)
         table.cursor_type = "row"
-        table.add_column("ID")
-        table.add_column("Summoner")
-        table.add_column("Region")
-        table.add_column("Level")
-        table.add_column("Blue Essence")
+        table.add_column("ID", key="id")
+        table.add_column("Summoner", key="summoner_name")
+        table.add_column("Region", key="region")
+        table.add_column("Level", key="level")
+        table.add_column("Blue Essence", key="blue_essence")
         table.add_column("Rank")
         table.add_column("Decay", key="decay")
         table.add_column("Notes")
         self._decay_deadlines = {}
 
         self._accounts = list_accounts()
+        if self._accounts_sort_column is not None:
+            self._accounts.sort(
+                key=self._account_sort_value,
+                reverse=self._accounts_sort_reverse,
+            )
         if not self._accounts:
             self.query_one("#account-icon", RemoteImage).load_from_url(None)
             self.query_one("#account-region", Static).update("-")
@@ -235,6 +242,29 @@ class Hexvault(App):
             )
 
         self._show_account_details(self._accounts[0])
+
+    def _account_sort_value(self, account: dict) -> tuple[bool, int | str]:
+        column = self._accounts_sort_column
+        summoner = account.get("summoner") or {}
+        if column == "id":
+            value = account.get("id")
+        elif column == "level":
+            value = summoner.get("level")
+        elif column == "summoner_name":
+            name = summoner.get("name")
+            tag = summoner.get("tag") or ""
+            return name is None, f"{name or ''}#{tag}".casefold()
+        elif column == "blue_essence":
+            value = (account.get("loot") or {}).get("blue_essence")
+        elif column == "region":
+            value = summoner.get("region")
+            return value is None, str(value or "").casefold()
+        else:
+            return True, 0
+        try:
+            return value is None, int(value)
+        except (TypeError, ValueError):
+            return True, 0
 
     def _decay_deadline(self, queue: dict) -> datetime | None:
         stored_deadline = queue.get("decay_deadline")
@@ -369,6 +399,30 @@ class Hexvault(App):
         
         fallback_path = RANKS_DIR / "unranked.png"
         return fallback_path if fallback_path.exists() else None
+
+    def on_data_table_header_selected(
+        self,
+        event: DataTable.HeaderSelected,
+    ) -> None:
+        if event.data_table.id != "accounts-table":
+            return
+
+        column_key = getattr(event.column_key, "value", event.column_key)
+        if column_key not in {
+            "id",
+            "level",
+            "blue_essence",
+            "region",
+            "summoner_name",
+        }:
+            return
+
+        if self._accounts_sort_column == column_key:
+            self._accounts_sort_reverse = not self._accounts_sort_reverse
+        else:
+            self._accounts_sort_column = column_key
+            self._accounts_sort_reverse = False
+        self._populate_accounts_table()
 
     def on_data_table_row_highlighted(self, event: DataTable.RowHighlighted) -> None:
         if event.data_table.id != "accounts-table":
@@ -533,7 +587,6 @@ class Hexvault(App):
         if not summoner:
             self.query_one("#client-icon", RemoteImage).load_from_url(None)
             self.query_one("#lcu-status", Static).update("Not connected")
-            self.query_one("#lcu-sync-status", Static).update("")
             return
 
         self.query_one("#client-icon", RemoteImage).load_from_url(
@@ -546,12 +599,21 @@ class Hexvault(App):
             self.query_one("#lcu-status", Static).update("Not connected")
             return
         
-        self.query_one("#lcu-status", Static).update(
-            f"Welcome back, {summoner.get('name')}#{summoner.get('tag')}"
-        )
+        name = summoner.get("name") or "Unknown account"
+        tag = summoner.get("tag")
+        identity = f"{name}#{tag}" if tag else name
+        self.query_one("#lcu-status", Static).update(identity)
 
     def _set_lcu_sync_status(self, message: str) -> None:
-        self.query_one("#lcu-sync-status", Static).update(message)
+        if not message:
+            return
+        is_error = message.lower().startswith("fatal:") or "failed" in message.lower()
+        self.notify(
+            message,
+            title="Sync status",
+            severity="error" if is_error else "information",
+            timeout=5 if is_error else 3,
+        )
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "search-submit":
@@ -692,7 +754,6 @@ class Hexvault(App):
 
         self._show_sync_progress("Requesting data from the League Client...")
         self._set_sync_button_enabled(False)
-        self._set_lcu_sync_status("Syncing...")
         self._active_sync_worker = self._sync_current_account()
 
     @work(thread=True, exclusive=True, group="lcu-sync", exit_on_error=False)
@@ -822,7 +883,6 @@ class Hexvault(App):
 
         self._show_sync_progress("Saving new account...")
         self._set_sync_button_enabled(False)
-        self._set_lcu_sync_status("Saving account...")
         self._active_sync_worker = self._save_new_account_with_credentials_worker(
             current,
             credentials,
