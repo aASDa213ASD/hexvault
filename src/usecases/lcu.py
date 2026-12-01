@@ -26,8 +26,6 @@ from src.lcu.client import (
     get_current_account,
     set_current_summoner_icon,
 )
-from src.firewall import is_offline_rule_enabled, set_offline_rule
-
 
 def account_summary(account: Account) -> dict:
     summoner = account.summoner
@@ -123,7 +121,6 @@ def set_summoner_icon(icon_id: int) -> dict:
 
 
 def set_appear_offline(enabled: bool) -> dict:
-    set_offline_rule(enabled)
     return {
         "status": "ok",
         "offline": enabled,
@@ -131,7 +128,7 @@ def set_appear_offline(enabled: bool) -> dict:
 
 
 def get_appear_offline_status() -> dict:
-    return {"offline": is_offline_rule_enabled()}
+    return False
 
 
 def dodge_lobby() -> dict:
