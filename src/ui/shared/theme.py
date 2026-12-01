@@ -262,8 +262,8 @@ Hexvault {
 }
 
 #client-icon {
-    width: 100%;
-    height: auto;
+    width: 8;
+    height: 8;
     content-align: center middle;
 }
 
