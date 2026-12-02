@@ -74,22 +74,11 @@ def compose_accounts_tab() -> ComposeResult:
                 with Vertical(id="connected-client", classes="section") as panel:
                     panel.border_title = "Connected client"
                     with Horizontal(id="client-hero"):
-                        with Vertical(id="client-icon-panel"):
-                            yield RemoteImage(
-                                resize=ICON_SIZE,
-                                empty_text="No icon",
-                                id="client-icon",
-                            )
                         with Vertical(id="client-text-panel"):
                             yield Static(
-                                "Not connected",
+                                "The connection to the LCU is currently unavailable. Please, log into any account.",
                                 id="lcu-status",
                                 classes="client-status",
-                            )
-                            yield Static(
-                                "",
-                                id="lcu-sync-status",
-                                classes="client-sync-status",
                             )
 
                     with Horizontal(id="lcu-actions"):
