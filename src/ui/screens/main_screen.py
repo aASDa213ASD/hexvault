@@ -584,25 +584,19 @@ class Hexvault(App):
         )
 
         summoner = get_current_summoner()
-        if not summoner:
-            self.query_one("#client-icon", RemoteImage).load_from_url(None)
-            self.query_one("#lcu-status", Static).update("Not connected")
-            return
-
-        self.query_one("#client-icon", RemoteImage).load_from_url(
-            summoner.get("icon_url")
-        )
         self._set_lcu_welcome(summoner)
 
     def _set_lcu_welcome(self, summoner: dict | None) -> None:
         if not summoner:
-            self.query_one("#lcu-status", Static).update("Not connected")
+            self.query_one("#lcu-status", Static).update(
+                "Disconnected, please log into any account to enable LCU access"
+            )
             return
-        
+
         name = summoner.get("name") or "Unknown account"
         tag = summoner.get("tag")
         identity = f"{name}#{tag}" if tag else name
-        self.query_one("#lcu-status", Static).update(identity)
+        self.query_one("#lcu-status", Static).update(f"Connected as {identity}")
 
     def _set_lcu_sync_status(self, message: str) -> None:
         if not message:
@@ -874,9 +868,6 @@ class Hexvault(App):
     ) -> None:
         summoner = current.get("summoner") or {}
         if credentials is None:
-            self.query_one("#client-icon", RemoteImage).load_from_url(
-                summoner.get("icon_url")
-            )
             self._set_lcu_welcome(summoner)
             self._set_lcu_sync_status("Sync has been cancelled")
             return
@@ -907,9 +898,6 @@ class Hexvault(App):
         self.query_one("#lcu-sync", Button).disabled = not enabled
 
     def _update_lcu_identity(self, summoner: dict | None) -> None:
-        self.query_one("#client-icon", RemoteImage).load_from_url(
-            summoner.get("icon_url") if summoner else None
-        )
         self._set_lcu_welcome(summoner)
 
     def _get_current_summoner_safely(self) -> dict | None:

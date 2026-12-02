@@ -4,7 +4,6 @@ from textual.theme import Theme
 
 
 ICON_SIZE = (16, 16)
-CLIENT_ICON_SIZE = (8, 8)
 RANK_ICON_SIZE = (16, 16)
 MONOCHROME_THEME_COLORS = {
     "primary": "#F5F5F5",
@@ -250,28 +249,11 @@ Hexvault {
     height: 5;
 }
 
-#client-icon-panel {
-    width: 10;
-    height: 5;
-    padding: 1 1;
-    border: round $surface-lighten-2;
-    border-title-align: right;
-    border-title-color: $text-muted;
-    align-horizontal: center;
-    content-align: center middle;
-}
-
-#client-icon {
-    width: 8;
-    height: 8;
-    content-align: center middle;
-}
-
 #client-text-panel {
     width: 1fr;
     height: 5;
-    padding: 2 2;
-    content-align: left middle;
+    padding: 0 1;
+    align: left middle;
 }
 
 .client-status {

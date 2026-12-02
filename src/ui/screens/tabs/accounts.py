@@ -4,7 +4,7 @@ from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, DataTable, Static, TabPane
 
-from src.ui.shared.theme import CLIENT_ICON_SIZE, ICON_SIZE, RANK_ICON_SIZE
+from src.ui.shared.theme import ICON_SIZE, RANK_ICON_SIZE
 from src.ui.widgets.remote_image import RemoteImage
 
 
@@ -74,15 +74,9 @@ def compose_accounts_tab() -> ComposeResult:
                 with Vertical(id="connected-client", classes="section") as panel:
                     panel.border_title = "Connected client"
                     with Horizontal(id="client-hero"):
-                        with Vertical(id="client-icon-panel"):
-                            yield RemoteImage(
-                                resize=CLIENT_ICON_SIZE,
-                                empty_text="No icon",
-                                id="client-icon",
-                            )
                         with Vertical(id="client-text-panel"):
                             yield Static(
-                                "Not connected",
+                                "Disconnected, please log into any account to enable LCU access",
                                 id="lcu-status",
                                 classes="client-status",
                             )
