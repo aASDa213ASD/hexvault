@@ -76,7 +76,7 @@ def compose_accounts_tab() -> ComposeResult:
                     with Horizontal(id="client-hero"):
                         with Vertical(id="client-text-panel"):
                             yield Static(
-                                "Disconnected, please log into any account to enable LCU access",
+                                "The connection to the LCU is currently unavailable. Please, log into any account.",
                                 id="lcu-status",
                                 classes="client-status",
                             )

@@ -253,12 +253,13 @@ Hexvault {
     width: 1fr;
     height: 5;
     padding: 0 1;
-    align: left middle;
+    align: center middle;
 }
 
 .client-status {
     width: 1fr;
     height: auto;
+    text-align: center;
     color: $primary;
     text-style: bold;
     text-wrap: wrap;

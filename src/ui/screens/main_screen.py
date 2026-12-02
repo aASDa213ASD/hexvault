@@ -589,7 +589,7 @@ class Hexvault(App):
     def _set_lcu_welcome(self, summoner: dict | None) -> None:
         if not summoner:
             self.query_one("#lcu-status", Static).update(
-                "Disconnected, please log into any account to enable LCU access"
+                "The connection to the LCU is currently unavailable. Please, log into any account."
             )
             return
 
